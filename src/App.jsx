@@ -598,6 +598,31 @@ function Page2OAuthSSO({ currentUrl, navigateTo }) {
 
   return (
     <>
+      {/* Hero Card displaying Current Page Address (/edu-ssoticket) */}
+      <section className="hero-card">
+        <div className="hero-card-header">
+          <span className="hero-label">
+            <Globe size={16} className="text-cyan" />
+            Current Page Address (Page 2: /edu-ssoticket)
+          </span>
+        </div>
+
+        <div className="url-display-box">
+          <span className="url-text" id="detected-sso-url">
+            {currentUrl}
+          </span>
+          <button
+            onClick={() => handleCopy(currentUrl)}
+            className={`copy-button ${copied ? 'copied' : ''}`}
+            title="Copy URL"
+            id="copy-sso-url-btn"
+          >
+            {copied ? <Check size={16} /> : <Copy size={16} />}
+            {copied ? 'Copied!' : 'Copy URL'}
+          </button>
+        </div>
+      </section>
+
       {/* Header Info Banner for Page 2 */}
       <section className="panel" style={{ background: 'rgba(15, 23, 42, 0.7)', marginBottom: '2rem' }}>
         <div className="hero-card-header" style={{ marginBottom: '0.5rem' }}>
