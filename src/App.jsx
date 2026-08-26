@@ -20,199 +20,29 @@ import {
   BadgeCheck,
   Calendar,
   CreditCard,
-  Briefcase
+  Briefcase,
+  Sliders,
+  Hash,
+  RefreshCw,
+  Layers,
+  ArrowRight
 } from 'lucide-react'
 
 export default function App() {
   const [currentUrl, setCurrentUrl] = useState(window.location.href)
-  const [copied, setCopied] = useState(false)
-  const [toastMessage, setToastMessage] = useState('')
-  
-  // Custom inspector sandbox URL state
-  const [customInput, setCustomInput] = useState('')
-  const [inspectMode, setInspectMode] = useState('live') // 'live' | 'custom'
-  const [customError, setCustomError] = useState('')
+  const [pathname, setPathname] = useState(window.location.pathname)
 
-  // SSO Ticket & UserInfo State
-  const [ssoTicket, setSsoTicket] = useState('')
-  const [ssoLoading, setSsoLoading] = useState(false)
-  const [ssoResponse, setSsoResponse] = useState(null)
-  const [ssoError, setSsoError] = useState('')
-  
-  const [userInfoResponse, setUserInfoResponse] = useState(null)
-  const [userInfoLoading, setUserInfoLoading] = useState(false)
-  const [userInfoError, setUserInfoError] = useState('')
-
-  // Track auto-executed ticket to prevent duplicate calls
-  const autoExecutedRef = useRef('')
-
-  // Read environment variables
-  const oneIdUrl = import.meta.env.ONEID_URL || 'https://uat-edu.id.th'
-
-  // Extract access token helper
-  const getAccessTokenFromResponse = (resp) => {
-    if (!resp || !resp.data) return null
-    if (typeof resp.data === 'object') {
-      return resp.data.access_token || (resp.data.data && resp.data.data.access_token) || resp.data.token || null
-    }
-    return null
-  }
-
-  // Extract user profile object safely from response
-  const getUserProfile = (userInfoResp) => {
-    if (!userInfoResp || !userInfoResp.data) return null
-    const payload = userInfoResp.data
-    if (payload.status === 'Success' && payload.data) {
-      return payload.data
-    }
-    if (typeof payload.data === 'object' && payload.data !== null && payload.data.first_name) {
-      return payload.data
-    }
-    if (payload.first_name) {
-      return payload
-    }
-    return null
-  }
-
-  // Fetch UserInfo using Bearer token
-  const fetchUserInfo = async (token) => {
-    if (!token || !token.trim()) {
-      setUserInfoError('access_token is required to call /oauth2/v1/userinfo')
-      return
-    }
-
-    setUserInfoError('')
-    setUserInfoLoading(true)
-    setUserInfoResponse(null)
-
-    try {
-      const res = await fetch('/api/userinfo', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({ access_token: token.trim() })
-      })
-
-      const data = await res.json()
-      setUserInfoResponse(data)
-    } catch (err) {
-      setUserInfoError(`Network Error: ${err.message}`)
-    } finally {
-      setUserInfoLoading(false)
-    }
-  }
-
-  // Inject sample 200 OK UserInfo response for offline testing/demo
-  const loadSampleUserInfoResponse = () => {
-    const sampleData = {
-      status: 200,
-      statusText: 'OK',
-      durationMs: 142,
-      targetUrl: `${oneIdUrl}/oauth2/v1/userinfo`,
-      authHeader: 'Bearer sample_access_token_demo_xyz',
-      data: {
-        status: 'Success',
-        data: {
-          birth_date: '1990-01-01',
-          department_id: '10',
-          first_name: 'สมชาย',
-          gender_id: 1,
-          ial: 2.1,
-          last_name: 'ดีใจ',
-          nationality_id: '099',
-          passport_number: '',
-          person_id: '1234567890123',
-          person_type_id: '001',
-          position_id: '10002',
-          prefix: 'นาย',
-          school_id: '1000650000',
-          school_name: 'สำนักงานคณะกรรมการการศึกษาขั้นพื้นฐาน',
-          account_id: 'xxxxx-xxxxxx-xxxxxx',
-          account_type: 'edu-id'
-        },
-        error_message: '',
-        message: 'ok',
-        status_code: 200
-      }
-    }
-    setUserInfoResponse(sampleData)
-    setSsoError('')
-    setUserInfoError('')
-  }
-
-  // Execute SSO Token Exchange Request
-  const executeTokenExchange = async (ticketToUse) => {
-    const targetTicket = (ticketToUse !== undefined ? ticketToUse : ssoTicket).trim()
-    
-    if (!targetTicket) {
-      setSsoError('sso-ticket is not found')
-      setSsoResponse(null)
-      setUserInfoResponse(null)
-      return
-    }
-
-    setSsoError('')
-    setSsoLoading(true)
-    setSsoResponse(null)
-    setUserInfoResponse(null)
-
-    try {
-      // POST to backend dev server middleware proxy (/api/sso-token)
-      const res = await fetch('/api/sso-token', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({ sso_ticket: targetTicket })
-      })
-
-      const data = await res.json()
-      setSsoResponse(data)
-
-      // If backend middleware automatically fetched userInfo, populate it
-      if (data.userInfo) {
-        setUserInfoResponse(data.userInfo)
-      } else {
-        const extractedToken = getAccessTokenFromResponse(data)
-        if (extractedToken) {
-          fetchUserInfo(extractedToken)
-        }
-      }
-    } catch (err) {
-      setSsoError(`Network Error: ${err.message}`)
-    } finally {
-      setSsoLoading(false)
-    }
-  }
-
-  // Sync URL changes and auto-execute SSO token request if sso-ticket parameter is present
+  // Sync route and URL changes
   useEffect(() => {
     const handleUrlChange = () => {
-      const href = window.location.href
-      setCurrentUrl(href)
-
-      // Parse sso-ticket from query
-      const params = new URLSearchParams(window.location.search)
-      const ticketVal = params.get('sso-ticket') || params.get('sso_ticket') || params.get('ticket')
-
-      if (ticketVal) {
-        setSsoTicket(ticketVal)
-        if (autoExecutedRef.current !== ticketVal) {
-          autoExecutedRef.current = ticketVal
-          executeTokenExchange(ticketVal)
-        }
-      } else {
-        setSsoError('sso-ticket is not found')
-        setSsoResponse(null)
-        setUserInfoResponse(null)
-      }
+      setCurrentUrl(window.location.href)
+      setPathname(window.location.pathname)
     }
 
     handleUrlChange()
 
     window.addEventListener('popstate', handleUrlChange)
-    
+
     const originalPushState = history.pushState
     history.pushState = function (...args) {
       originalPushState.apply(this, args)
@@ -234,6 +64,78 @@ export default function App() {
       history.replaceState = originalReplaceState
     }
   }, [])
+
+  // Navigation route switcher
+  const navigateTo = (path) => {
+    history.pushState({}, '', path)
+  }
+
+  const isSsoPage = pathname.startsWith('/edu-ssoticket')
+
+  return (
+    <main className="app-container">
+      {/* Top Header Navigation */}
+      <header className="header">
+        <div className="header-badge">
+          <span className="status-dot"></span>
+          {isSsoPage ? 'Page 2: OAuth SSO Flow (/edu-ssoticket)' : 'Page 1: Current URL Inspector (/)'}
+        </div>
+        <h1 className="title">
+          {isSsoPage ? 'OAuth SSO Ticket Flow' : 'Current URL Inspector'}
+        </h1>
+        <p className="subtitle">
+          {isSsoPage
+            ? 'Page 2: Dedicated OAuth2 SSO ticket authentication & userinfo profile flow.'
+            : 'Page 1: Shows current page address, parses URL parameters, and analyzes link structures.'
+          }
+        </p>
+
+        {/* Top 2-Page Navigation Bar */}
+        <nav className="nav-tabs" style={{ marginTop: '1.5rem' }}>
+          <button
+            onClick={() => navigateTo('/')}
+            className={`nav-tab-btn ${!isSsoPage ? 'active' : ''}`}
+          >
+            <Compass size={18} />
+            Page 1: Show Current URL
+          </button>
+          <button
+            onClick={() => navigateTo('/edu-ssoticket')}
+            className={`nav-tab-btn ${isSsoPage ? 'active' : ''}`}
+          >
+            <KeyRound size={18} />
+            Page 2: Flow OAuth with sso-ticket
+          </button>
+        </nav>
+      </header>
+
+      {/* PAGE 1: SHOW CURRENT URL */}
+      {!isSsoPage && <Page1UrlInspector currentUrl={currentUrl} navigateTo={navigateTo} />}
+
+      {/* PAGE 2: FLOW OAUTH WITH SSO-TICKET */}
+      {isSsoPage && <Page2OAuthSSO currentUrl={currentUrl} navigateTo={navigateTo} />}
+
+      {/* Footer */}
+      <footer className="footer">
+        <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '0.5rem', marginBottom: '0.5rem' }}>
+          <ShieldCheck size={16} style={{ color: 'var(--accent-emerald)' }} />
+          <span>Security verified: Isolated 2-Page Architecture & OAuth2 Integration</span>
+        </div>
+        <p>Single Page React App • Split Pages: Page 1 (URL) & Page 2 (OAuth SSO)</p>
+      </footer>
+    </main>
+  )
+}
+
+/* ========================================================================== */
+/* PAGE 1: SHOW CURRENT URL INSPECTOR                                         */
+/* ========================================================================== */
+function Page1UrlInspector({ currentUrl, navigateTo }) {
+  const [copied, setCopied] = useState(false)
+  const [toastMessage, setToastMessage] = useState('')
+  const [inspectMode, setInspectMode] = useState('live') // 'live' | 'custom'
+  const [customInput, setCustomInput] = useState('')
+  const [customError, setCustomError] = useState('')
 
   // Parse URL safely
   const parseUrlData = (urlString) => {
@@ -264,7 +166,6 @@ export default function App() {
   const activeUrlString = inspectMode === 'live' ? currentUrl : customInput || currentUrl
   const urlDetails = parseUrlData(activeUrlString)
 
-  // Copy to clipboard
   const handleCopy = (text) => {
     navigator.clipboard.writeText(text).then(() => {
       setCopied(true)
@@ -276,11 +177,19 @@ export default function App() {
     })
   }
 
-  // Inject sample sso-ticket query into URL
-  const injectSampleTicket = () => {
-    const sampleTicket = 'ticket_eduid_' + Math.random().toString(36).substring(2, 12)
-    const newSearch = `?sso-ticket=${sampleTicket}`
-    history.pushState({}, '', window.location.pathname + newSearch)
+  const pushTestParams = () => {
+    const newSearch = '?theme=cyberpunk&view=react-app&active=true'
+    history.pushState({}, '', window.location.pathname + newSearch + window.location.hash)
+  }
+
+  const pushTestHash = () => {
+    const hashes = ['#overview', '#components', '#security-specs', '#raw-json']
+    const randomHash = hashes[Math.floor(Math.random() * hashes.length)]
+    history.pushState({}, '', window.location.pathname + window.location.search + randomHash)
+  }
+
+  const resetUrl = () => {
+    history.pushState({}, '', '/')
   }
 
   const handleCustomSubmit = (e) => {
@@ -294,17 +203,14 @@ export default function App() {
     }
   }
 
-  const userProfile = getUserProfile(userInfoResponse)
-  const isApiLoading = ssoLoading || userInfoLoading
-
   return (
-    <main className="app-container">
+    <>
       {/* Hero Card displaying Main URL */}
       <section className="hero-card">
         <div className="hero-card-header">
           <span className="hero-label">
             <Globe size={16} className="text-cyan" />
-            Detected Page Address
+            Detected Page Address (Page 1)
           </span>
           <div style={{ display: 'flex', gap: '0.5rem' }}>
             <button
@@ -312,14 +218,14 @@ export default function App() {
               className={`action-btn ${inspectMode === 'live' ? 'copied' : ''}`}
               style={inspectMode === 'live' ? { background: 'rgba(99, 102, 241, 0.2)', borderColor: 'var(--accent-indigo)' } : {}}
             >
-              <Compass size={14} /> Live
+              <Compass size={14} /> Live Page
             </button>
             <button
               onClick={() => { setInspectMode('custom'); if (!customInput) setCustomInput(currentUrl); }}
               className={`action-btn ${inspectMode === 'custom' ? 'copied' : ''}`}
               style={inspectMode === 'custom' ? { background: 'rgba(56, 189, 248, 0.2)', borderColor: 'var(--accent-cyan)' } : {}}
             >
-              <Terminal size={14} /> Custom
+              <Terminal size={14} /> Custom Input
             </button>
           </div>
         </div>
@@ -362,15 +268,356 @@ export default function App() {
         )}
       </section>
 
-      {/* QUICK DEMO CONTROLS BAR */}
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '2rem' }}>
-        <button onClick={injectSampleTicket} className="action-btn" style={{ borderColor: 'var(--accent-indigo)', color: 'var(--accent-cyan)' }}>
-          <KeyRound size={15} /> Inject Sample sso-ticket Query
-        </button>
-        <button onClick={loadSampleUserInfoResponse} className="action-btn" style={{ borderColor: 'var(--accent-emerald)', color: 'var(--accent-emerald)' }}>
-          <Sparkles size={15} /> Load 200 OK Sample Profile Response
-        </button>
-      </div>
+      {/* URL Component Grid Breakdown */}
+      <h2 className="section-title">
+        <Sliders size={20} className="text-cyan" />
+        URL Structural Breakdown
+      </h2>
+
+      {urlDetails.valid ? (
+        <section className="inspector-grid">
+          <div className="info-card">
+            <div className="info-card-header">
+              <span className="info-label">Protocol</span>
+              <span className="info-tag">Scheme</span>
+            </div>
+            <div className="info-value" style={{ color: 'var(--accent-emerald)' }}>
+              {urlDetails.protocol}
+            </div>
+          </div>
+
+          <div className="info-card">
+            <div className="info-card-header">
+              <span className="info-label">Origin</span>
+              <span className="info-tag">Root</span>
+            </div>
+            <div className="info-value">
+              {urlDetails.origin}
+            </div>
+          </div>
+
+          <div className="info-card">
+            <div className="info-card-header">
+              <span className="info-label">Hostname</span>
+              <span className="info-tag">Domain/IP</span>
+            </div>
+            <div className="info-value" style={{ color: 'var(--accent-cyan)' }}>
+              {urlDetails.hostname}
+            </div>
+          </div>
+
+          <div className="info-card">
+            <div className="info-card-header">
+              <span className="info-label">Port Number</span>
+              <span className="info-tag">Port</span>
+            </div>
+            <div className="info-value">
+              {urlDetails.port}
+            </div>
+          </div>
+
+          <div className="info-card">
+            <div className="info-card-header">
+              <span className="info-label">Pathname</span>
+              <span className="info-tag">Route</span>
+            </div>
+            <div className="info-value" style={{ color: 'var(--accent-purple)' }}>
+              {urlDetails.pathname}
+            </div>
+          </div>
+
+          <div className="info-card">
+            <div className="info-card-header">
+              <span className="info-label">Hash Fragment</span>
+              <span className="info-tag">Anchor</span>
+            </div>
+            <div className={`info-value ${urlDetails.hash === '(none)' ? 'empty' : ''}`}>
+              {urlDetails.hash}
+            </div>
+          </div>
+        </section>
+      ) : (
+        <div className="error-banner" style={{ marginBottom: '2rem' }}>
+          Unable to break down invalid URL structure. Please enter a valid URL.
+        </div>
+      )}
+
+      {/* Query Parameters Table */}
+      {urlDetails.valid && (
+        <section className="panel">
+          <div className="hero-card-header" style={{ marginBottom: '0.5rem' }}>
+            <h2 className="section-title" style={{ margin: 0 }}>
+              <Search size={20} className="text-cyan" />
+              Query Parameters ({urlDetails.params.length})
+            </h2>
+            <span className="info-tag">{urlDetails.search}</span>
+          </div>
+
+          {urlDetails.params.length > 0 ? (
+            <table className="params-table">
+              <thead>
+                <tr>
+                  <th>Parameter Key</th>
+                  <th>Value</th>
+                </tr>
+              </thead>
+              <tbody>
+                {urlDetails.params.map((item, idx) => (
+                  <tr key={idx}>
+                    <td className="param-key">{item.key}</td>
+                    <td className="param-val">{item.val}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : (
+            <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', marginTop: '0.75rem' }}>
+              No query parameters found in the current URL. Use the live manipulator below to inject sample parameters into browser state.
+            </p>
+          )}
+        </section>
+      )}
+
+      {/* Interactive History Manipulator */}
+      {inspectMode === 'live' && (
+        <section className="panel">
+          <h2 className="section-title">
+            <Sparkles size={20} className="text-indigo" />
+            Live URL State Manipulator
+          </h2>
+          <p style={{ color: 'var(--text-secondary)', fontSize: '0.925rem' }}>
+            Test how the React app reacts dynamically to URL changes without performing a page refresh using HTML5 History API (`history.pushState`).
+          </p>
+          <div className="actions-container">
+            <button onClick={() => navigateTo('/edu-ssoticket?sso-ticket=ticket_sample_demo_123')} className="action-btn" style={{ borderColor: 'var(--accent-indigo)', color: 'var(--accent-cyan)' }}>
+              <KeyRound size={15} /> Switch to Page 2 with Sample sso-ticket
+            </button>
+            <button onClick={pushTestParams} className="action-btn">
+              <Sliders size={15} /> Inject General Query Params
+            </button>
+            <button onClick={pushTestHash} className="action-btn">
+              <Hash size={15} /> Randomize Hash Anchor
+            </button>
+            <button onClick={resetUrl} className="action-btn" style={{ borderColor: 'var(--accent-rose)', color: 'var(--accent-rose)' }}>
+              <RefreshCw size={15} /> Reset Path & Params
+            </button>
+          </div>
+        </section>
+      )}
+
+      {/* Toast Notification */}
+      {toastMessage && (
+        <div className="toast">
+          <CheckCircle2 size={18} style={{ color: 'var(--accent-emerald)' }} />
+          <span>{toastMessage}</span>
+        </div>
+      )}
+    </>
+  )
+}
+
+/* ========================================================================== */
+/* PAGE 2: FLOW OAUTH WITH SSO-TICKET (/edu-ssoticket)                        */
+/* ========================================================================== */
+function Page2OAuthSSO({ currentUrl, navigateTo }) {
+  const [copied, setCopied] = useState(false)
+  const [toastMessage, setToastMessage] = useState('')
+
+  const [ssoTicket, setSsoTicket] = useState('')
+  const [ssoLoading, setSsoLoading] = useState(false)
+  const [ssoResponse, setSsoResponse] = useState(null)
+  const [ssoError, setSsoError] = useState('')
+
+  const [userInfoResponse, setUserInfoResponse] = useState(null)
+  const [userInfoLoading, setUserInfoLoading] = useState(false)
+
+  const autoExecutedRef = useRef('')
+  const oneIdUrl = import.meta.env.ONEID_URL || 'https://uat-edu.id.th'
+
+  const getUserProfile = (userInfoResp) => {
+    if (!userInfoResp || !userInfoResp.data) return null
+    const payload = userInfoResp.data
+    if (payload.status === 'Success' && payload.data) {
+      return payload.data
+    }
+    if (typeof payload.data === 'object' && payload.data !== null && payload.data.first_name) {
+      return payload.data
+    }
+    if (payload.first_name) {
+      return payload
+    }
+    return null
+  }
+
+  const getAccessTokenFromResponse = (resp) => {
+    if (!resp || !resp.data) return null
+    if (typeof resp.data === 'object') {
+      return resp.data.access_token || (resp.data.data && resp.data.data.access_token) || resp.data.token || null
+    }
+    return null
+  }
+
+  const fetchUserInfo = async (token) => {
+    if (!token || !token.trim()) return
+
+    setUserInfoLoading(true)
+    setUserInfoResponse(null)
+
+    try {
+      const res = await fetch('/api/userinfo', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ access_token: token.trim() })
+      })
+
+      const data = await res.json()
+      setUserInfoResponse(data)
+    } catch (err) {
+      console.error(err)
+    } finally {
+      setUserInfoLoading(false)
+    }
+  }
+
+  const executeTokenExchange = async (ticketToUse) => {
+    const targetTicket = (ticketToUse !== undefined ? ticketToUse : ssoTicket).trim()
+
+    if (!targetTicket) {
+      setSsoError('sso-ticket is not found')
+      setSsoResponse(null)
+      setUserInfoResponse(null)
+      return
+    }
+
+    setSsoError('')
+    setSsoLoading(true)
+    setSsoResponse(null)
+    setUserInfoResponse(null)
+
+    try {
+      const res = await fetch('/api/sso-token', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ sso_ticket: targetTicket })
+      })
+
+      const data = await res.json()
+      setSsoResponse(data)
+
+      if (data.userInfo) {
+        setUserInfoResponse(data.userInfo)
+      } else {
+        const extractedToken = getAccessTokenFromResponse(data)
+        if (extractedToken) {
+          fetchUserInfo(extractedToken)
+        }
+      }
+    } catch (err) {
+      setSsoError(`Network Error: ${err.message}`)
+    } finally {
+      setSsoLoading(false)
+    }
+  }
+
+  // Parse sso-ticket from query and execute OAuth call immediately if present
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const ticketVal = params.get('sso-ticket') || params.get('sso_ticket') || params.get('ticket')
+
+    if (ticketVal) {
+      setSsoTicket(ticketVal)
+      if (autoExecutedRef.current !== ticketVal) {
+        autoExecutedRef.current = ticketVal
+        executeTokenExchange(ticketVal)
+      }
+    } else {
+      setSsoError('sso-ticket is not found')
+      setSsoResponse(null)
+      setUserInfoResponse(null)
+    }
+  }, [currentUrl])
+
+  const loadSampleUserInfoResponse = () => {
+    const sampleData = {
+      status: 200,
+      statusText: 'OK',
+      durationMs: 142,
+      targetUrl: `${oneIdUrl}/oauth2/v1/userinfo`,
+      authHeader: 'Bearer sample_access_token_demo_xyz',
+      data: {
+        status: 'Success',
+        data: {
+          birth_date: '1990-01-01',
+          department_id: '10',
+          first_name: 'สมชาย',
+          gender_id: 1,
+          ial: 2.1,
+          last_name: 'ดีใจ',
+          nationality_id: '099',
+          passport_number: '',
+          person_id: '1234567890123',
+          person_type_id: '001',
+          position_id: '10002',
+          prefix: 'นาย',
+          school_id: '1000650000',
+          school_name: 'สำนักงานคณะกรรมการการศึกษาขั้นพื้นฐาน',
+          account_id: 'xxxxx-xxxxxx-xxxxxx',
+          account_type: 'edu-id'
+        },
+        error_message: '',
+        message: 'ok',
+        status_code: 200
+      }
+    }
+    setUserInfoResponse(sampleData)
+    setSsoError('')
+  }
+
+  const injectSampleTicket = () => {
+    const sampleTicket = 'ticket_eduid_' + Math.random().toString(36).substring(2, 12)
+    history.pushState({}, '', `/edu-ssoticket?sso-ticket=${sampleTicket}`)
+  }
+
+  const handleCopy = (text) => {
+    navigator.clipboard.writeText(text).then(() => {
+      setCopied(true)
+      setToastMessage('Copied to clipboard!')
+      setTimeout(() => setCopied(false), 2500)
+      setTimeout(() => setToastMessage(''), 3000)
+    }).catch(() => {
+      setToastMessage('Failed to copy')
+    })
+  }
+
+  const userProfile = getUserProfile(userInfoResponse)
+  const isApiLoading = ssoLoading || userInfoLoading
+
+  return (
+    <>
+      {/* Header Info Banner for Page 2 */}
+      <section className="panel" style={{ background: 'rgba(15, 23, 42, 0.7)', marginBottom: '2rem' }}>
+        <div className="hero-card-header" style={{ marginBottom: '0.5rem' }}>
+          <h2 className="section-title" style={{ margin: 0 }}>
+            <KeyRound size={20} className="text-cyan" style={{ color: 'var(--accent-cyan)' }} />
+            Page 2: Flow OAuth with sso-ticket
+          </h2>
+          <div style={{ display: 'flex', gap: '0.5rem' }}>
+            <button onClick={injectSampleTicket} className="action-btn" style={{ fontSize: '0.8rem', padding: '0.35rem 0.75rem', borderColor: 'var(--accent-indigo)', color: 'var(--accent-cyan)' }}>
+              <Sparkles size={14} /> Inject Sample Ticket
+            </button>
+            <button onClick={loadSampleUserInfoResponse} className="action-btn" style={{ fontSize: '0.8rem', padding: '0.35rem 0.75rem', borderColor: 'var(--accent-emerald)', color: 'var(--accent-emerald)' }}>
+              <Sparkles size={14} /> Load 200 OK Profile
+            </button>
+          </div>
+        </div>
+        <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
+          Receives <code style={{ color: 'var(--accent-cyan)' }}>sso-ticket</code> query string on route <code style={{ color: 'var(--accent-purple)' }}>/edu-ssoticket</code>, exchanges for OAuth2 token at <code style={{ color: 'var(--accent-emerald)' }}>{oneIdUrl}/oauth2/v1/token</code>, and retrieves user profile from <code style={{ color: 'var(--accent-cyan)' }}>/oauth2/v1/userinfo</code>.
+        </p>
+      </section>
 
       {/* LOADING STATE CARD */}
       {isApiLoading && (
@@ -558,15 +805,6 @@ export default function App() {
         </section>
       )}
 
-      {/* Footer */}
-      <footer className="footer">
-        <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '0.5rem', marginBottom: '0.5rem' }}>
-          <ShieldCheck size={16} style={{ color: 'var(--accent-emerald)' }} />
-          <span>Security verified: OAuth2 Basic Auth & Bearer UserInfo integration active</span>
-        </div>
-        <p>Single Page React URL & SSO Inspector</p>
-      </footer>
-
       {/* Toast Notification */}
       {toastMessage && (
         <div className="toast">
@@ -574,6 +812,6 @@ export default function App() {
           <span>{toastMessage}</span>
         </div>
       )}
-    </main>
+    </>
   )
 }
